@@ -118,6 +118,7 @@ pub fn vivid(c: Color) -> Color {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub dark: bool,
+    pub liquid: bool,
     pub text: Color,
     pub dim: Color,
     pub faint: Color,
@@ -143,6 +144,29 @@ pub struct Palette {
 }
 
 impl Palette {
+    pub fn with_liquid(mut self, enabled: bool) -> Self {
+        self.liquid = enabled;
+        if enabled {
+            self.rim = Color::WHITE.alpha(if self.dark { 0.54 } else { 0.93 });
+            self.raised = self.raised.mix(self.accent.alpha(0.32), 0.24);
+            self.glow = self.accent.alpha(if self.dark { 0.21 } else { 0.12 });
+            self.dim.a = 0.79;
+            self.faint.a = 0.62;
+        }
+        self
+    }
+
+    /// Keep the middle dense enough for labels, with a bright bevel and a trace of the accent at the edges.
+    pub fn glass_stops(&self) -> Vec<(f32, Color)> {
+        let (top, bottom) = self.tint;
+        if !self.liquid {
+            return vec![(0.0, top), (1.0, bottom)];
+        }
+        let edge = |c: Color, t: f32| c.mix(self.accent.alpha(c.a), t);
+        let shine = |c: Color, t: f32| c.mix(Color::WHITE.alpha(c.a), t);
+        vec![(0.0, shine(edge(top, 0.22), 0.36)), (0.035, shine(edge(top, 0.13), 0.10)), (0.26, edge(top, 0.065)), (0.72, bottom), (0.96, edge(bottom, 0.14)), (1.0, shine(edge(bottom, 0.23), 0.18))]
+    }
+
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -152,6 +176,7 @@ impl Palette {
             let deep = Color::from_hsl(h, 0.20, 0.055);
             Self {
                 dark,
+                liquid: false,
                 text: rgb(0xf6f6f8),
                 dim: Color::WHITE.alpha(0.66),
                 faint: Color::WHITE.alpha(0.42),
@@ -180,6 +205,7 @@ impl Palette {
             }
             Self {
                 dark,
+                liquid: false,
                 text: rgb(0x16161a),
                 dim: Color::BLACK.alpha(0.62),
                 faint: Color::BLACK.alpha(0.44),

@@ -100,7 +100,7 @@ impl List<'_, '_, '_> {
             return None;
         }
         let c = self.ui.c;
-        self.ui.p.fill(r, 14.0, c.card);
+        self.ui.material(r, 14.0, c.card);
         let q = r.inset(16.0, 0.0);
         let w = q.w - ctl - 14.0;
         if sub.is_empty() {
@@ -196,6 +196,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Look => {
             l.section(tr("Glass"));
+            l.toggle(tr("Liquid Glass"), tr("Glossy edges and moving reflections"), cfg.look.liquid_glass, |c| c.look.liquid_glass ^= true);
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
             l.pick(
                 tr("Background"),
@@ -209,6 +210,7 @@ fn rows(l: &mut List, p: Page) {
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
+            l.toggle(tr("Animations"), "", cfg.look.animations, |c| c.look.animations ^= true);
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);

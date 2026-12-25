@@ -4,9 +4,8 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
-use smooth_core::layout::{fit_apps, grow, row, Item, Placed};
+use smooth_core::layout::{fit_apps, row, Item, Placed};
 use smooth_core::{rect, Rect};
-use std::cmp::Ordering;
 
 pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
@@ -14,8 +13,7 @@ pub const MARGIN: f32 = 8.0;
 pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
-/// `grown`: an island that has turned into a panel of that size; the others make room for it.
-pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
+pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx) -> Vec<(Island, Rect)> {
     let order = &st.cfg.bar.order;
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
@@ -36,30 +34,25 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
-    let mut placed = row(&items, ctx.w, GAP);
-    if let Some((i, s)) = grown {
-        // A panel stays over its island, and one from the side opens away from the pill.
-        let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match at.cmp(&mid) {
-            Ordering::Less => 1.0,
-            Ordering::Equal => 0.5,
-            Ordering::Greater => 0.0,
-        };
-        placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
-    }
+    let placed = row(&items, ctx.w, GAP);
     let bottom = st.cfg.bar.edge == Edge::Bottom;
     let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
     let place = |p: Placed<Island>| {
         let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
-        let h = match grown {
-            Some((i, s)) if i == p.kind => s.1,
-            _ if p.kind == Island::Pill => bar::size(st, sh, *ctx, Island::Pill).1,
-            _ => bar::H,
-        };
-        // Panels grow away from the edge.
+        let h = if p.kind == Island::Pill { bar::size(st, sh, *ctx, Island::Pill).1 } else { bar::H };
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
     placed.into_iter().map(place).collect()
+}
+
+/// Keep the whole panel on the monitor and clear of the bar, even during a notification.
+pub fn popover(edge: Edge, ctx: Ctx, button: Rect, bar_height: f32, size: (f32, f32)) -> Rect {
+    let inset = MARGIN + bar_height + 12.0;
+    let w = size.0.min(ctx.w - MARGIN * 2.0).max(1.0);
+    let h = size.1.min(ctx.h - MARGIN - inset).max(1.0);
+    let x = (button.cx() - w / 2.0).clamp(MARGIN, (ctx.w - MARGIN - w).max(MARGIN));
+    let y = if edge == Edge::Bottom { ctx.h - inset - h } else { inset };
+    rect(x, y, w, h)
 }
 
 /// A panel of size `s` that floats next to `from`, away from the edge.
@@ -94,19 +87,24 @@ mod tests {
         Gfx::fonts().unwrap()
     }
     #[test]
-    fn neighbours_make_room_for_an_open_panel() {
+    fn popovers_follow_reordered_buttons_and_clear_both_edges() {
         let sh = shared();
-        for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1366.0, 768.0), (1080.0, 1920.0)] {
-            for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0)))] {
-                let (mut ctx, st) = screen(w, h);
-                let v = islands(&st, &sh, &mut ctx, grown);
-                assert!(v.iter().any(|i| i.0 == Island::Pill));
-                if let Some((i, s)) = grown {
-                    let r = v.iter().find(|x| x.0 == i).unwrap().1;
-                    assert_eq!((r.w, r.h), s);
-                }
-                for (i, r) in &v {
-                    assert!(r.x >= 0.0 && r.right() <= w && r.y >= 0.0 && r.bottom() <= h, "{i:?} {r:?} on {w}x{h}");
+        for (w, h) in [(1920.0, 1080.0), (800.0, 480.0), (540.0, 360.0)] {
+            let (mut ctx, mut st) = screen(w, h);
+            for edge in [Edge::Bottom, Edge::Top] {
+                st.cfg.bar.edge = edge;
+                for _ in 0..2 {
+                    st.cfg.bar.order.reverse();
+                    let row = islands(&st, &sh, &mut ctx);
+                    let apps = row.iter().find(|(i, _)| *i == Island::Apps).unwrap().1;
+                    for button in [rect(apps.x + 5.0, apps.y, bar::SLOT, bar::H), rect(0.0, 0.0, 30.0, 30.0), rect(w - 30.0, 0.0, 30.0, 30.0)] {
+                        for size in [(320.0, 390.0), (800.0, 1200.0)] {
+                            let r = popover(edge, ctx, button, bar::PILL_H, size);
+                            assert!(r.x >= MARGIN && r.right() <= w - MARGIN && r.y >= MARGIN && r.bottom() <= h - MARGIN);
+                            assert_eq!(r.cx(), button.cx().clamp(MARGIN + r.w / 2.0, w - MARGIN - r.w / 2.0));
+                            assert!(row.iter().all(|(_, b)| if edge == Edge::Bottom { r.bottom() < b.y } else { r.y > b.bottom() }));
+                        }
+                    }
                 }
             }
         }
@@ -118,7 +116,7 @@ mod tests {
         st.cfg.bar.order = Island::ALL.to_vec();
         for w in [1920.0, 1366.0, 1080.0, 800.0] {
             let mut ctx = screen(w, 900.0).0;
-            let v = islands(&st, &sh, &mut ctx, None);
+            let v = islands(&st, &sh, &mut ctx);
             for must in [Island::Pill, Island::Status, Island::Apps] {
                 assert!(v.iter().any(|i| i.0 == must), "{must:?} on {w}");
             }

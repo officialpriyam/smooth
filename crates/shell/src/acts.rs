@@ -1,16 +1,16 @@
 //! Doing what was asked for.
 use crate::app::{App, Tick};
 use crate::jobs;
-use crate::overlay::{grows_from, Slot};
+use crate::overlay::Slot;
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::quickadd;
 use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
-use smooth_core::{quickadd, Rect};
 use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
 
@@ -19,7 +19,6 @@ use std::time::{Duration, Instant};
 pub struct At {
     pub monitor: isize,
     pub slot: Slot,
-    pub from: Rect,
     pub x: f32,
     pub y: f32,
 }
@@ -30,33 +29,33 @@ impl App {
         if at.slot == Slot::Menu {
             self.close_menu();
         }
+        let source = match at.slot {
+            Slot::Bar(i) => Some(i),
+            _ => None,
+        };
         match a {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
-                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(p) != Some(i))) {
+                if source.is_some() && self.panel().is_some() {
                     self.close(false);
                 }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
             }
             // It must not take the keyboard from whatever the screenshot is for.
-            Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
-            Act::Open(w) => {
-                let from = matches!(w, What::Windows(_)).then_some(at.from);
-                self.open(w, Some(at.monitor), from)
-            }
+            Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor),
+            Act::Open(w) => self.open(w, Some(at.monitor), source),
             Act::Toggle(w) => {
-                if self.is_open(&w, at.monitor) && !self.soft {
+                if self.is_open(&w, at.monitor, source) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = matches!(w, What::Widget(smooth_core::config::Island::Apps)).then_some(at.from);
-                    self.open(w, Some(at.monitor), from)
+                    self.open(w, Some(at.monitor), source)
                 }
             }
             Act::Close => self.close(true),
 
             Act::App(id) => self.app(&id),
-            Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
+            Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), None),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),

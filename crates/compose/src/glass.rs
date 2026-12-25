@@ -92,6 +92,8 @@ pub struct Glass {
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
     tint: SpriteVisual,
+    sheen: RefCell<Option<SpriteVisual>>,
+    liquid: Cell<bool>,
     shadow: SpriteVisual,
     rim: ShapeVisual,
     /// Clipped to the shape; its origin is the overlay's origin.
@@ -170,6 +172,8 @@ impl Glass {
             props,
             backdrop,
             tint,
+            sheen: RefCell::new(None),
+            liquid: Cell::new(false),
             shadow,
             rim,
             content,
@@ -201,7 +205,46 @@ impl Glass {
         Ok(x)
     }
 
-    pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+    /// One clipped, diagonal reflection. A compositor keyframe moves it beyond the far edge and stops.
+    pub fn reflect(&self, time: Duration) -> Result<()> {
+        if time.is_zero() || self.sheen.borrow().is_none() {
+            return Ok(());
+        }
+        let c = &self.gfx.compositor;
+        let sweep = c.CreateScalarKeyFrameAnimation()?;
+        sweep.InsertKeyFrame(0.0, 0.0)?;
+        sweep.InsertKeyFrameWithEasingFunction(1.0, 2.0, &c.CreateCubicBezierEasingFunction(Vector2 { X: 0.24, Y: 0.0 }, Vector2 { X: 0.42, Y: 1.0 })?)?;
+        sweep.SetDuration(span(time))?;
+        self.props.StartAnimation(h!("sweep"), &sweep)
+    }
+
+    fn reflection_layer(&self, enabled: bool) -> Result<()> {
+        if enabled == self.sheen.borrow().is_some() {
+            return Ok(());
+        }
+        let children = self.tint.Parent()?.Children()?;
+        if let Some(v) = self.sheen.borrow_mut().take() {
+            self.props.StopAnimation(h!("sweep"))?;
+            return children.Remove(&v);
+        }
+        let c = &self.gfx.compositor;
+        let v = c.CreateSpriteVisual()?;
+        self.props.InsertScalar(h!("sweep"), 2.0)?;
+        v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px + g.w * (g.sweep - g.ax - 1), g.py - g.h * g.ay, 0)"))?)?;
+        v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+        let band = c.CreateLinearGradientBrush()?;
+        band.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        band.SetEndPoint(Vector2 { X: 1.0, Y: 0.32 })?;
+        for (at, alpha) in [(0.22, 0.0), (0.46, 0.045), (0.52, 0.17), (0.57, 0.035), (0.76, 0.0)] {
+            band.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(Color::WHITE.alpha(alpha)))?)?;
+        }
+        v.SetBrush(&band)?;
+        children.InsertAbove(&v, &self.tint)?;
+        self.sheen.replace(Some(v));
+        Ok(())
+    }
+
+    pub fn style(&self, s: &GlassStyle, p: &Palette, time: Duration) -> Result<()> {
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
@@ -239,16 +282,26 @@ impl Glass {
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
+        for (at, color) in p.glass_stops() {
+            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(color))?)?;
+        }
         self.tint.SetBrush(&tint)?;
 
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
-        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        rim.SetEndPoint(Vector2 { X: if p.liquid { 0.35 } else { 0.0 }, Y: 1.0 })?;
+        let stops = if p.liquid { &[(0.0, 1.0), (0.18, 0.58), (0.45, 0.16), (0.80, 0.38), (1.0, 0.94)][..] } else { &[(0.0, 1.0), (1.0, 0.3)][..] };
+        for &(at, strength) in stops {
+            rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(p.rim.alpha(p.rim.a * strength)))?)?;
+        }
+        let line = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
+        line.SetStrokeThickness(if p.liquid { 1.5 } else { 1.0 })?;
+        line.SetStrokeBrush(&rim)?;
+        self.liquid.set(p.liquid);
+        self.reflection_layer(p.liquid && !time.is_zero())?;
+        if self.visible() {
+            self.reflect(time)?;
+        }
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
@@ -366,7 +419,12 @@ impl Glass {
         }
         self.root.SetCenterPoint(Vector3 { X: from.0, Y: from.1, Z: 0.0 })?;
         fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
-        zoom(&self.root, Some(0.93), 1.0, time)
+        if self.liquid.get() {
+            self.reflect(time * 3)?;
+            zoom(&self.root, Some(0.80), 1.0, time.mul_f32(1.6))
+        } else {
+            zoom(&self.root, Some(0.93), 1.0, time)
+        }
     }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
@@ -375,7 +433,7 @@ impl Glass {
         self.visible.set(false);
         self.fade_until.set(Some(Instant::now() + time));
         fade(&self.root, None, 0.0, time, Duration::ZERO)?;
-        zoom(&self.root, None, 0.96, time)
+        zoom(&self.root, None, if self.liquid.get() { 0.88 } else { 0.96 }, time)
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {

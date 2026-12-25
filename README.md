@@ -1,15 +1,22 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth for Windows 10 and 11</h1>
-<p align="center">A floating bar of glass islands and one pill that grows into whatever you need.</p>
+<p align="center">A floating taskbar with panels that open right next to their buttons.</p>
 
 This fork of [fursonek/smooth](https://github.com/fursonek/smooth) targets **Windows 10 22H2 (build 19045), x64**.
 On Windows 10, the Live setting uses a blurred copy of each monitor's wallpaper. With transparency disabled,
 the background is solid. Text and icons use Segoe UI and Segoe MDL2 Assets when the newer fonts are missing.
 Windows 11 keeps live blur on supported windows.
 
+Start, Quick Settings, Home and widgets open above the button you clicked. Move the bar to the top
+and they open below it. Reorder the bar and the panels follow their buttons.
+
+Turn on **Settings → Appearance → Liquid Glass** for brighter edges, translucent controls and a moving
+reflection when you click. Under **Motion**, turn off **Animations** to keep the finish still. Smooth also
+respects the Windows animation setting.
+
 [Build this fork](#getting-it) and try it alongside Explorer before replacing the taskbar.
 
-![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
+![Liquid Glass preview with Start centred above its taskbar button](docs/images/liquid-glass.png)
 
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
@@ -31,7 +38,7 @@ light up from the point of the click, islands rise to meet the pointer. There is
 three speeds.
 
 **The pill** in the middle shows what matters now: the music with a live sound wave, a running timer, the next event, a
-notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
+notification, a volume change, a microphone or camera in use, a login code to copy. Click it to open the home panel.
 
 - player with seeking, timer and focus mode;
 - stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;

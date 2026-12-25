@@ -2,7 +2,7 @@
 //! what the change touched. Between events it sleeps.
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg};
-use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::overlay::{in_the_middle, Origin, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
@@ -14,11 +14,11 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::rect;
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
 use smooth_core::usage::{self, Turn};
-use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
 use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
@@ -1021,9 +1021,9 @@ impl App {
                 MotionSpeed::Normal => Speed::Normal,
                 MotionSpeed::Snappy => Speed::Snappy,
             },
-            reduced: !sys.animations,
+            reduced: !sys.animations || !cfg.look.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = Palette::new(dark, accent, cfg.look.tint).with_liquid(cfg.look.liquid_glass);
     }
     pub fn restyle(&mut self) {
         for s in &mut self.screens {
@@ -1247,7 +1247,7 @@ impl App {
             let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what));
             let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c)) || self.taking.as_ref().is_some_and(|t| s.touches(t.size, t.at));
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
-            // The card of a screenshot is the pill still, and the rest of the bar stays away.
+            // Only the pill needs to stay visible while previewing a screenshot.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
@@ -1340,26 +1340,19 @@ impl App {
     }
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
-    pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+    pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Island>) {
         self.close_menu();
         self.cancel(Tick::Unhover);
         let monitor = monitor.unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,
             None => self.here(),
         });
-        let island = match &what {
-            What::Widget(i) => *i,
-            What::Weather | What::Quick(_) => Island::Status,
-            What::Windows(_) => Island::Apps,
-            _ => Island::Pill,
-        };
-        let from = from.or_else(|| {
-            let s = self.screen(monitor)?;
-            s.island(island).or_else(|| s.island(Island::Pill))
-        });
+        if let Some(s) = self.screen(monitor) {
+            s.raise();
+        }
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
-        self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        self.shown.panel = Some(Panel::new(what.clone(), monitor, from));
         self.passing = None;
         self.shown.tip = None;
         self.st.monitor = monitor;
@@ -1382,8 +1375,8 @@ impl App {
         }
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
-    pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
-        self.shown.panel = Some(Panel { what, monitor, from });
+    pub fn open_soft(&mut self, what: What, monitor: isize) {
+        self.shown.panel = Some(Panel::new(what, monitor, None));
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
@@ -1480,7 +1473,7 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
-        self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
+        self.shown.menu = Some(Panel { what, monitor, from: Origin::Fixed(rect(x, y, 0.0, 0.0)) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
@@ -1492,8 +1485,8 @@ impl App {
         }
     }
     /// Whether this is already open, in any of its variants.
-    pub fn is_open(&self, w: &What, monitor: isize) -> bool {
-        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && (p.what == *w || matches!((&p.what, w), (What::Quick(_), What::Quick(_)))))
+    pub fn is_open(&self, w: &What, monitor: isize, source: Option<Island>) -> bool {
+        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && source.is_none_or(|i| p.from == Origin::Bar(i)) && (p.what == *w || matches!((&p.what, w), (What::Quick(_), What::Quick(_)))))
     }
 
     // Things that happen to the user.

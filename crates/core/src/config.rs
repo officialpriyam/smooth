@@ -155,6 +155,8 @@ pub struct General {
 pub struct Look {
     pub theme: Theme,
     pub glass: Glass,
+    pub liquid_glass: bool,
+    pub animations: bool,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
     /// `#rrggbb`; empty follows the wallpaper.
@@ -280,6 +282,8 @@ impl Default for Look {
         Self {
             theme: Theme::Auto,
             glass: Glass::Live,
+            liquid_glass: false,
+            animations: true,
             tint: 0.62,
             accent: String::new(),
             font: String::new(),
@@ -420,6 +424,14 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn liquid_glass_is_optional_and_motion_is_independent() {
+        let old = Config::parse("[look]\nglass='wallpaper'");
+        assert!(!old.look.liquid_glass && old.look.animations);
+        let changed = Config::parse("[look]\nliquid_glass=true\nanimations=false");
+        assert!(changed.look.liquid_glass && !changed.look.animations);
+        assert_eq!(Config::parse(&toml::to_string(&changed).unwrap()), changed);
+    }
     #[test]
     fn glass_respects_system_and_window_capabilities() {
         for &glass in Glass::ALL {

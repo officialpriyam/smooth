@@ -32,12 +32,16 @@ Each monitor has a pair of windows covering all of it:
 - the **showing** window has no redirection bitmap, holds the tree of visuals and lets every click through;
 - the **input** window is invisible and has a region cut to the islands and panels, so clicks elsewhere reach whatever is below.
 
-One pair per screen, however many islands there are, is what makes a pill able to grow into a panel without any window being
-resized. Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
+Each monitor uses the same two windows for all islands and panels. Neither window appears in Alt+Tab, Win+Tab or “show desktop”.
+After laying out the bar, Smooth finds the control that opened the panel by its action and island. It centres the panel
+on the control and limits it to the space between the bar and the opposite screen edge. The clock and pill can both open Home.
 
 Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
 
 ## Glass
+
+Liquid Glass adds highlights to controls, a multi-stop tint and rim, and a reflection clipped to the panel.
+The compositor moves the reflection once on interaction. Turning off animations removes the reflection layer.
 
 A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
 set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
@@ -263,6 +267,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+- `smooth --render start out.png docked liquid` shows Start and the bar together. Add `top` to check the opposite screen edge.
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
