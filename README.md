@@ -1,6 +1,13 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
-<h1 align="center">Smooth</h1>
-<p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
+<h1 align="center">Smooth for Windows 10 and 11</h1>
+<p align="center">A floating bar of glass islands and one pill that grows into whatever you need.</p>
+
+This fork of [fursonek/smooth](https://github.com/fursonek/smooth) targets **Windows 10 22H2 (build 19045), x64**.
+On Windows 10, the Live setting uses a blurred copy of each monitor's wallpaper. With transparency disabled,
+the background is solid. Text and icons use Segoe UI and Segoe MDL2 Assets when the newer fonts are missing.
+Windows 11 keeps live blur on supported windows.
+
+[Build this fork](#getting-it) and try it alongside Explorer before replacing the taskbar.
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
@@ -85,7 +92,16 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest). It is one file:
+Install [Rust](https://rustup.rs) and the Visual Studio C++ build tools. In PowerShell, run
+
+```powershell
+git clone https://github.com/officialpriyam/smooth.git
+cd smooth
+cargo build --release --locked -p smooth-shell
+.\target\release\smooth.exe --try
+```
+
+The executable is unsigned. Windows may warn about it the first time. From its folder you can run
 
 ```
 smooth.exe --try        beside the Windows taskbar, no keys taken
@@ -93,15 +109,11 @@ smooth.exe              the real thing
 smooth.exe --install    copies it to your programs, with a shortcut
 ```
 
-The file is not signed, so Windows may warn about it the first time. To build it yourself, get [Rust](https://rustup.rs) and the
-Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
-
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand.
 
-Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
-
-**Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
+**Updates** come from [this fork's releases](https://github.com/officialpriyam/smooth/releases).
+When there is a new version, the pill says so. A click shows what is new, and *Update now* brings
 it. Smooth is back within a second or two, with a running timer still running. If the new version does not start, the old one takes its place
 again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
 
@@ -129,7 +141,7 @@ else talks to the network only once you switch it on:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
+| New versions | nothing about you or your computer, to [GitHub](https://github.com/officialpriyam/smooth/releases) |
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |

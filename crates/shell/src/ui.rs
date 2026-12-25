@@ -7,7 +7,7 @@ use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
 pub mod g {
-    //! Glyphs of Segoe Fluent Icons.
+    //! Glyphs shared by Segoe Fluent Icons and Segoe MDL2 Assets.
     pub const SETTINGS: char = '\u{E713}';
     pub const SEARCH: char = '\u{E721}';
     pub const WIFI: [char; 5] = ['\u{EB5E}', '\u{E872}', '\u{E873}', '\u{E874}', '\u{E701}'];
@@ -51,7 +51,7 @@ pub mod g {
     pub const TIMER: char = '\u{E916}';
     pub const CLOCK: char = '\u{E823}';
     pub const CPU: char = '\u{E950}';
-    pub const MEMORY: char = '\u{EEA0}';
+    pub const MEMORY: char = '\u{E9D2}';
     pub const DISK: char = '\u{EDA2}';
     pub const NETWORK: char = '\u{E968}';
     pub const HEADPHONES: char = '\u{E7F6}';
@@ -70,7 +70,7 @@ pub mod g {
     pub const SPEED: char = '\u{EC4A}';
     pub const CODE: char = '\u{E943}';
     pub const HOME: char = '\u{E80F}';
-    pub const HIDE: char = '\u{ED1A}';
+    pub const HIDE: char = '\u{E738}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
     pub const TODO: char = '\u{E9D5}';

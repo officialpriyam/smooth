@@ -41,6 +41,16 @@ choice!(
     Seat { Bar, Panel, Hidden }
 );
 choice!(Glass { Live, Wallpaper, Solid });
+impl Glass {
+    /// Choose a supported background without changing the saved preference.
+    pub fn effective(self, transparency: bool, live_blur: bool) -> Self {
+        match self {
+            _ if !transparency => Self::Solid,
+            Self::Live if !live_blur => Self::Wallpaper,
+            other => other,
+        }
+    }
+}
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
@@ -410,6 +420,17 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glass_respects_system_and_window_capabilities() {
+        for &glass in Glass::ALL {
+            assert_eq!(glass.effective(false, false), Glass::Solid);
+            assert_eq!(glass.effective(false, true), Glass::Solid);
+            assert_eq!(glass.effective(true, true), glass);
+        }
+        assert_eq!(Glass::Live.effective(true, false), Glass::Wallpaper);
+        assert_eq!(Glass::Wallpaper.effective(true, false), Glass::Wallpaper);
+        assert_eq!(Glass::Solid.effective(true, false), Glass::Solid);
+    }
     #[test]
     fn round_trip() {
         let mut c = Config::default();

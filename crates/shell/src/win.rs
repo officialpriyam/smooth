@@ -264,12 +264,17 @@ pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
         for h in [show, input] {
             let on = BOOL(1);
             use windows::Win32::Graphics::Dwm::*;
-            let _ = DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &on as *const _ as _, 4);
             // Neither shows up in Win+Tab, and "show desktop" leaves them alone.
             let _ = DwmSetWindowAttribute(h, DWMWA_EXCLUDED_FROM_PEEK, &on as *const _ as _, 4);
         }
         Ok((id(show), id(input)))
     }
+}
+/// Windows 10 exposes the composition brush but cannot enable it for a desktop window.
+pub fn enable_live_blur(show: isize) -> bool {
+    use windows::Win32::Graphics::Dwm::*;
+    let on = BOOL(1);
+    unsafe { DwmSetWindowAttribute(hwnd(show), DWMWA_USE_HOSTBACKDROPBRUSH, &on as *const _ as _, 4).is_ok() }
 }
 /// Let the window take clicks in these rounded boxes (`left, top, right, bottom, radius`) only.
 pub fn region(input: isize, boxes: &[(i32, i32, i32, i32, i32)]) {

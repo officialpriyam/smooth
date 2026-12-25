@@ -13,7 +13,7 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows_numerics::{Matrix3x2, Vector2};
 
-const ICONS: &str = "Segoe Fluent Icons";
+const FLUENT: &str = "Segoe Fluent Icons";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Align {
@@ -39,6 +39,7 @@ type Key = (u32, u16, Align, bool, bool);
 pub struct Shared {
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
+    icons: HSTRING,
     family: RefCell<(HSTRING, HSTRING)>,
     round: ID2D1StrokeStyle,
     /// Figures of equal width, so clocks and percentages do not wobble.
@@ -56,20 +57,31 @@ impl Shared {
             let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let tabular = dwrite.CreateTypography()?;
             tabular.AddFontFeature(DWRITE_FONT_FEATURE { nameTag: DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES, parameter: 1 })?;
-            Ok(Self {
+            let mut shared = Self {
+                icons: FLUENT.into(),
                 dwrite,
                 tabular,
                 widths: Default::default(),
                 formats: Default::default(),
-                family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
+                family: Default::default(),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
-            })
+            };
+            if !shared.has_family(FLUENT) {
+                shared.icons = "Segoe MDL2 Assets".into();
+            }
+            shared.set_family("");
+            Ok(shared)
         }
     }
     /// Empty name: the system's own typeface.
     pub fn set_family(&self, name: &str) {
-        let sys = name.is_empty() || !self.has_family(name);
-        *self.family.borrow_mut() = if sys { ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into()) } else { (name.into(), name.into()) };
+        *self.family.borrow_mut() = if !name.is_empty() && self.has_family(name) {
+            (name.into(), name.into())
+        } else if self.has_family("Segoe UI Variable Text") && self.has_family("Segoe UI Variable Display") {
+            ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())
+        } else {
+            ("Segoe UI".into(), "Segoe UI".into())
+        };
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
     }
@@ -88,7 +100,7 @@ impl Shared {
         unsafe {
             let fam = self.family.borrow();
             let name = if icon {
-                HSTRING::from(ICONS)
+                self.icons.clone()
             } else if size >= 18.0 {
                 fam.1.clone()
             } else {
